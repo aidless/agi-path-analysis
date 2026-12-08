@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-07",
+  "criteria": {
+    "generalization": {"weight": 0.25, "question": "能否在开放任务上泛化，而不是只在训练分布内"},
+    "long_horizon_state": {"weight": 0.25, "question": "能否在长时程里保持目标与状态、可查询可纠错"},
+    "continual_learning": {"weight": 0.20, "question": "能否从部署后的经验中变强，且不灾难性遗忘"},
+    "cost_efficiency": {"weight": 0.15, "question": "单位能力的算力/数据成本是否可持续"},
+    "verifiability": {"weight": 0.15, "question": "结果能否被独立验证，错误能否被定位"}
+  },
+  "paths": [
+    {
+      "id": "scaling",
+      "name": "纯 scaling（更大 LLM）",
+      "scores": {"generalization": 0.9, "long_horizon_state": 0.3, "continual_learning": 0.1, "cost_efficiency": 0.4, "verifiability": 0.3},
+      "why": {
+        "generalization": "开放任务上的零样本泛化已是前沿 LLM 的强项",
+        "long_horizon_state": "上下文可携带状态，但无持久可查状态对象，长程会丢",
+        "continual_learning": "权重冻结，部署后不学习（只能靠上下文/记忆外挂）",
+        "cost_efficiency": "训练与推理成本随规模上升，能耗实测视频扩散约 2000x 文本生成",
+        "verifiability": "生成结果难以独立复算，错误归因弱"
+      },
+      "evidence_grade": "A/B",
+      "doc": "docs/01-scaling.md"
+    },
+    {
+      "id": "world_models",
+      "name": "纯扩散 / 视频世界模型",
+      "scores": {"generalization": 0.5, "long_horizon_state": 0.3, "continual_learning": 0.1, "cost_efficiency": 0.2, "verifiability": 0.3},
+      "why": {
+        "generalization": "外观与多解采样强，但物理正确性无保证",
+        "long_horizon_state": "无显式状态接口（综述 163 篇仅 6 篇有）",
+        "continual_learning": "权重冻结，靠提示词/搜索",
+        "cost_efficiency": "H·W·T 二次、步数线性；短视频约 90 Wh",
+        "verifiability": "像素级输出，难以判定哪一步物理错了"
+      },
+      "evidence_grade": "A",
+      "doc": "docs/02-world-models.md"
+    },
+    {
+      "id": "symbolic",
+      "name": "纯符号 / 经典规划",
+      "scores": {"generalization": 0.3, "long_horizon_state": 0.9, "continual_learning": 0.4, "cost_efficiency": 0.8, "verifiability": 0.9},
+      "why": {
+        "generalization": "开放感知与常识弱，依赖人工建模",
+        "long_horizon_state": "显式状态、可查询、可证明",
+        "continual_learning": "可增量加规则，但人工维护成本高",
+        "cost_efficiency": "推理便宜",
+        "verifiability": "可形式化验证"
+      },
+      "evidence_grade": "C",
+      "doc": "docs/03-symbolic.md"
+    },
+    {
+      "id": "embodied",
+      "name": "具身 + RL",
+      "scores": {"generalization": 0.5, "long_horizon_state": 0.8, "continual_learning": 0.8, "cost_efficiency": 0.3, "verifiability": 0.7},
+      "why": {
+        "generalization": "任务内强，跨任务迁移仍弱",
+        "long_horizon_state": "传感器状态天然存在",
+        "continual_learning": "在线学习是常态",
+        "cost_efficiency": "真机采数据慢且贵",
+        "verifiability": "成功/失败判据清楚"
+      },
+      "evidence_grade": "C",
+      "doc": "docs/04-embodied.md"
+    },
+    {
+      "id": "loop",
+      "name": "LLM + 状态 + 环境 + 验证闭环",
+      "scores": {"generalization": 0.8, "long_horizon_state": 0.8, "continual_learning": 0.7, "cost_efficiency": 0.6, "verifiability": 0.8},
+      "why": {
+        "generalization": "LLM 当编译器/裁判，覆盖开放任务",
+        "long_horizon_state": "共享显式状态对象，引擎推进并守恒检查",
+        "continual_learning": "从验证过的经验回灌（目标，未完全实现）",
+        "cost_efficiency": "只在引擎验证过的候选上花搜索算力",
+        "verifiability": "引擎可独立检查守恒与状态"
+      },
+      "evidence_grade": "B/C",
+      "doc": "docs/05-loop.md"
+    }
+  ]
+}

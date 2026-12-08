@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-07",
+  "grades": {
+    "A": "本会话读过一手来源（论文 abs/HTML、官方榜单数据、官方站点）",
+    "B": "二手（搜索结果摘要、项目页、博客）",
+    "C": "我的判断，无外部验证"
+  },
+  "sources": [
+    {
+      "url": "https://ai100.stanford.edu/reports/2026-report/deep-dives/deep-dive-two-scaling-era",
+      "title": "AI100 2026 report, Deep Dive Two: The Scaling Era",
+      "grade": "A",
+      "used_for": "scaling 的收益与限制：diminishing returns、数据效率、系统级整合、physical AI 生成数据"
+    },
+    {
+      "url": "https://arxiv.org/html/2608.06216v2",
+      "title": "Continual Learning in Transition (arXiv 2608.06216)",
+      "grade": "A",
+      "used_for": "能力载体从参数迁到外部记忆/harness；协调更新尚未系统研究"
+    },
+    {
+      "url": "https://github.com/google-deepmind/physics-IQ-benchmark",
+      "title": "Physics-IQ benchmark (Google DeepMind)",
+      "grade": "A",
+      "used_for": "视频生成的物理分数：v2v/i2v、BoN 增益、头部 66.10"
+    },
+    {
+      "url": "https://physbench.github.io/",
+      "title": "PhysBench leaderboard",
+      "grade": "A",
+      "used_for": "VLM 物理理解：均值 41.18、environment 33.06、人类 95.87"
+    },
+    {
+      "url": "https://arxiv.org/abs/2509.19222",
+      "title": "Energy and latency scaling of video diffusion models",
+      "grade": "A",
+      "used_for": "H·W·T 二次、步数线性；短视频约 90 Wh"
+    },
+    {
+      "url": "https://arxiv.org/abs/2608.23070",
+      "title": "World models survey",
+      "grade": "A",
+      "used_for": "163 篇实现中仅 6 篇暴露运行时状态接口"
+    },
+    {
+      "url": "https://arxiv.org/abs/2406.03520",
+      "title": "VideoPhy",
+      "grade": "A",
+      "used_for": "视频物理正确率最好 39.6%"
+    },
+    {
+      "url": "https://arxiv.org/abs/2411.08027",
+      "title": "LLMPhy",
+      "grade": "A",
+      "used_for": "LLM 写参数估计程序 + 引擎执行 + 误差回灌"
+    },
+    {
+      "url": "https://deepmind.google/models/genie/",
+      "title": "Genie 4",
+      "grade": "B",
+      "used_for": "交互式世界模型当前状态（仅搜索摘要）"
+    },
+    {
+      "url": "https://spacexsi.com/news/grok-4-7",
+      "title": "Grok 4.7 announcement",
+      "grade": "A",
+      "used_for": "前沿 LLM 的工程路径：更大基座 + 更长 RL + harness 原生"
+    }
+  ]
+}
