@@ -246,6 +246,36 @@ def compare(data: dict, other: dict) -> int:
     return 0
 
 
+def cell_spread(data: dict, raters: list[dict]) -> dict:
+    """{（path, criterion): [每个评分者的分数]}。"""
+    return {(p["id"], c): [next(q["scores"][c] for q in r["paths"] if q["id"] == p["id"])
+                           for r in raters]
+            for p in data["paths"] for c in data["criteria"]}
+
+
+def rater_report(data: dict, files: list[Path]) -> int:
+    """多评分者汇总：逐格极差、聚合后名次是否一致、分歧最大的格。"""
+    raters = [load(f) for f in files]
+    weights = {k: v["weight"] for k, v in data["criteria"].items()}
+    vals_by_cell = cell_spread(data, raters)
+    spread = {k: (max(v) - min(v), v) for k, v in vals_by_cell.items()}
+    disagree = sum(1 for d, _ in spread.values() if d >= 0.2)
+    print(f"raters: {len(raters)}  cells: {len(spread)}  "
+          f"cells with |Δ|≥0.2: {disagree}")
+    for (pid, c), (d, vals) in sorted(spread.items(), key=lambda kv: -kv[1][0])[:8]:
+        print(f"  {pid}.{c}: " + " ".join(f"{v:.2f}" for v in vals) + f"  (Δ={d:.2f})")
+    tops = [ranking(r, weights)[0][1]["id"] for r in raters]
+    print(f"top-1 per rater: {' '.join(tops)}  agree={len(set(tops)) == 1}")
+    merged = json.loads(json.dumps(data))
+    for p in merged["paths"]:
+        for c in weights:
+            vals = [next(q["scores"][c] for q in r["paths"] if q["id"] == p["id"]) for r in raters]
+            p["scores"][c] = round(sum(vals) / len(vals), 4)
+    mt = ranking(merged, weights)[0][1]["id"]
+    print(f"top-1 after averaging: {mt}")
+    return 0
+
+
 def report(data: dict, equal: bool = False, deep: bool = False) -> int:
     weights = ({k: 1.0 for k in data["criteria"]} if equal
                else {k: v["weight"] for k, v in data["criteria"].items()})
@@ -369,6 +399,11 @@ def selftest() -> int:
         1.0, mutant2["paths"][0]["scores"]["generalization"] + 0.1)
     dd = diff_scores(data, mutant2)
     check("compare: one edited cell shows up", len(dd) == 1 and abs(dd[0][0] - 0.1) < 1e-9)
+    check("cell spread: identical raters have zero spread",
+          all(max(v) - min(v) == 0 for v in cell_spread(data, [data, data]).values()))
+    check("cell spread: one edited cell is detected",
+          sorted((max(v) - min(v), k) for k, v in
+                 cell_spread(data, [data, mutant2]).items())[-1][0] > 0)
     check("leader is not invariant to dropping a criterion",
           any(top != base_top for top, _ in leave_one_out(data).values()))
     failed = checks.count(False)
@@ -384,6 +419,7 @@ def main() -> int:
     ap.add_argument("--deep", action="store_true")
     ap.add_argument("--intervals", type=Path, nargs="?", const=INTERVALS, default=None)
     ap.add_argument("--compare", type=Path, default=None)
+    ap.add_argument("--raters", type=Path, nargs="+", default=None)
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -392,6 +428,8 @@ def main() -> int:
         data = load(args.evidence)
         if args.compare:
             return compare(data, load(args.compare))
+        if args.raters:
+            return rater_report(data, args.raters)
         if args.intervals:
             ranks = interval_ranks(data, load_intervals(args.intervals, data))
             for pid, (worst, best, can, guaranteed) in ranks.items():
