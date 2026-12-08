@@ -127,7 +127,61 @@ def min_flip_delta(data: dict) -> tuple[float, str]:
     return best
 
 
-def report(data: dict, equal: bool = False) -> int:
+def tied_groups(ranked: list[tuple[float, dict]], eps: float = 1e-9) -> list[list[str]]:
+    """返回分数完全相同的路径组（只收 ≥2 条的组）。"""
+    groups, cur, cur_score = [], [], None
+    for s, p in ranked:
+        if cur and abs(s - cur_score) > eps:
+            if len(cur) > 1:
+                groups.append(cur)
+            cur = []
+        cur.append(p["id"])
+        cur_score = s
+    if len(cur) > 1:
+        groups.append(cur)
+    return groups
+
+
+def pairwise(data: dict) -> tuple[dict, dict]:
+    """逐判据两两比较：wins[a][b] = a 在多少个判据上高于 b，ties 为打平数。"""
+    ids = [p["id"] for p in data["paths"]]
+    sc = {p["id"]: p["scores"] for p in data["paths"]}
+    wins = {a: {b: 0 for b in ids} for a in ids}
+    ties = {a: {b: 0 for b in ids} for a in ids}
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            wa = wb = t = 0
+            for c in data["criteria"]:
+                if sc[a][c] > sc[b][c]:
+                    wa += 1
+                elif sc[a][c] < sc[b][c]:
+                    wb += 1
+                else:
+                    t += 1
+            wins[a][b], wins[b][a] = wa, wb
+            ties[a][b] = ties[b][a] = t
+    return wins, ties
+
+
+def condorcet(data: dict) -> list[str]:
+    """逐判据多数决下的赢家；没有则返回空列表（循环）。"""
+    wins, _ = pairwise(data)
+    ids = [p["id"] for p in data["paths"]]
+    return [a for a in ids
+            if all(wins[a][b] > wins[b][a] for b in ids if b != a)]
+
+
+def leave_one_out(data: dict) -> dict[str, tuple[str, float]]:
+    """每次删掉一个判据，返回 (新的第一名, 与第二名的分差)。"""
+    base = {k: v["weight"] for k, v in data["criteria"].items()}
+    out = {}
+    for drop in base:
+        ranked = ranking(data, {k: v for k, v in base.items() if k != drop})
+        out[drop] = (ranked[0][1]["id"], ranked[0][0] - ranked[1][0])
+    return out
+
+
+def report(data: dict, equal: bool = False, deep: bool = False) -> int:
     weights = ({k: 1.0 for k in data["criteria"]} if equal
                else {k: v["weight"] for k, v in data["criteria"].items()})
     names = list(data["criteria"])
@@ -146,6 +200,18 @@ def report(data: dict, equal: bool = False) -> int:
           + " ".join(f"{pid}:{lo}-{hi}" for pid, (lo, _, hi) in ranges.items()))
     d, why = min_flip_delta(data)
     print(f"distance to top-1 flip: delta={d:.3f} ({why})")
+    if deep:
+        groups = tied_groups(ranking(data, weights))
+        print("ties: " + ("; ".join("=".join(g) for g in groups) if groups else "none"))
+        wins, pt = pairwise(data)
+        ids = [p["id"] for p in data["paths"]]
+        for i, a in enumerate(ids):
+            for b in ids[i + 1:]:
+                print(f"pairwise {a} vs {b}: {wins[a][b]}-{wins[b][a]} (ties {pt[a][b]})")
+        cw = condorcet(data)
+        print(f"condorcet winner: {cw[0] if cw else 'none (cycle)'}")
+        for drop, (top, gap) in leave_one_out(data).items():
+            print(f"drop {drop}: leader {top} (gap {gap:.3f})")
     return 0
 
 
@@ -210,6 +276,24 @@ def selftest() -> int:
           ranking(mutant, weights)[0][1]["id"] != base_top)
     ss, st = score_sensitivity(data, delta=0.5)
     check("score sensitivity can fail (counter-proof)", ss < st)
+    groups = tied_groups(ranking(data, weights))
+    check("exact ties are detected", any({"symbolic", "embodied"} <= set(g) for g in groups))
+    wins, pt = pairwise(data)
+    ids = [p["id"] for p in data["paths"]]
+    check("pairwise counts are consistent",
+          all(wins[a][b] + wins[b][a] + pt[a][b] == len(weights)
+              for i, a in enumerate(ids) for b in ids[i + 1:]))
+    cw = condorcet(data)
+    check("condorcet winner beats everyone",
+          not cw or all(wins[cw[0]][b] > wins[b][cw[0]] for b in ids if b != cw[0]))
+    cyc = {"criteria": {k: {"weight": 1} for k in "abc"},
+           "paths": [
+               {"id": "A", "name": "A", "scores": {"a": 1.0, "b": 0.0, "c": 0.5}},
+               {"id": "B", "name": "B", "scores": {"a": 0.5, "b": 1.0, "c": 0.0}},
+               {"id": "C", "name": "C", "scores": {"a": 0.0, "b": 0.5, "c": 1.0}}]}
+    check("condorcet cycle yields no winner", condorcet(cyc) == [])
+    check("leader is not invariant to dropping a criterion",
+          any(top != base_top for top, _ in leave_one_out(data).values()))
     failed = checks.count(False)
     print(f"selftest OK ({len(checks) - failed}/{len(checks)})")
     return 1 if failed else 0
@@ -220,6 +304,7 @@ def main() -> int:
     ap.add_argument("--evidence", type=Path, default=DEFAULT)
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--equal-weights", action="store_true")
+    ap.add_argument("--deep", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -229,7 +314,7 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"READ_FAIL {exc}", file=sys.stderr)
         return 2
-    return report(data, args.equal_weights)
+    return report(data, args.equal_weights, args.deep)
 
 
 if __name__ == "__main__":

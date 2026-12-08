@@ -2,13 +2,15 @@
 
 五条 AGI 路径 × 五个判据：打分落盘、权重显式、结论可反驳。
 
-一句话结论：**最可能的路径是「LLM + 状态 + 环境 + 验证闭环」（0.750），不是更大的单一模型。**
+一句话结论：**加权和下最可能的路径是「LLM + 状态 + 环境 + 验证闭环」（0.750）**；
+但换聚合规则会换赢家——逐判据多数决的赢家是「纯符号」——见下。两条规则都认为「更大的单一模型」不是答案。
 
 ## 快速开始
 
 ```bash
 bash check.sh                                  # selftest 全绿
 python3 tools/score_paths.py --report           # 排名 + 敏感性
+python3 tools/score_paths.py --report --deep    # + 并列/两两多数决/删判据
 python3 tools/score_paths.py --report --equal-weights
 ```
 
@@ -30,6 +32,15 @@ python3 tools/score_paths.py --report --equal-weights
 - 到 top-1 翻转的最小单分数改动：0.460（把 symbolic.generalization 从 0.3 抬到 0.76）
 
 **稳健性成立不等于判断正确**：分数是 C 级判断，硬的是判据与证据。
+
+聚合规则分歧（`--deep`）：
+
+- **逐判据多数决（Condorcet）的赢家是「纯符号」**：它 3–2 胜 loop、3–2 胜 embodied。
+  loop 靠两个高权重判据领先，纯符号则在 3 个判据上更强。
+- **删除单判据**：只有删掉 generalization 会让 symbolic 登顶（0.747 vs 0.733，gap 0.013）；
+  删其余四个判据 loop 仍第一（gap 0.069–0.153）。也就是说 loop 的第一名有相当一部分押在
+  「开放任务泛化」这个判据上。
+- **精确并列**：symbolic = embodied = 0.635，第 2/3 名由输入顺序决定，不是真差异。
 
 ## 方法
 
