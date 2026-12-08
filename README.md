@@ -22,8 +22,14 @@ python3 tools/score_paths.py --report --equal-weights
 | 4 | 纯 scaling（更大 LLM） | 0.425 |
 | 5 | 纯扩散 / 视频世界模型 | 0.295 |
 
-等权下排名不变（loop 0.740 第 1）；每个权重 ±0.05 扰动，top-1 在 10/10 次中稳定。
-**敏感性成立不等于判断正确**：分数是 C 级判断，硬的是判据与证据。
+等权下排名不变（loop 0.740 第 1）。稳健性三测：
+
+- 权重 ±0.05：top-1 稳定 10/10
+- 分数 ±0.1：top-1 稳定 50/50
+- 名次区间（单分数 ±0.1）：loop 1–1，symbolic/embodied 2–3，scaling 4–4，world_models 5–5
+- 到 top-1 翻转的最小单分数改动：0.460（把 symbolic.generalization 从 0.3 抬到 0.76）
+
+**稳健性成立不等于判断正确**：分数是 C 级判断，硬的是判据与证据。
 
 ## 方法
 

@@ -20,9 +20,13 @@ def validate(data: dict) -> dict:
     if not data.get("criteria") or not data.get("paths"):
         raise ValueError("criteria and paths are required")
     criteria = set(data["criteria"])
+    seen_ids = set()
     for p in data["paths"]:
         if not p.get("id") or not isinstance(p.get("scores"), dict):
             raise ValueError(f"path {p.get('id')!r} needs an id and scores")
+        if p["id"] in seen_ids:
+            raise ValueError(f"duplicate path id {p['id']!r}")
+        seen_ids.add(p["id"])
         missing = criteria - set(p["scores"])
         if missing:
             raise ValueError(f"path {p['id']} missing criteria {sorted(missing)}")
@@ -64,6 +68,65 @@ def sensitivity(data: dict, delta: float = 0.05) -> tuple[int, int]:
     return stable, total
 
 
+def score_sensitivity(data: dict, delta: float = 0.1) -> tuple[int, int]:
+    """每个分数单独 ±delta（裁剪到 [0,1]），看 top-1 是否改变；返回 (稳定次数, 总次数)。"""
+    weights = {k: v["weight"] for k, v in data["criteria"].items()}
+    base_top = ranking(data, weights)[0][1]["id"]
+    stable = total = 0
+    for p in data["paths"]:
+        for c in weights:
+            for sign in (-1, 1):
+                mutant = json.loads(json.dumps(data))
+                for q in mutant["paths"]:
+                    if q["id"] == p["id"]:
+                        q["scores"][c] = min(1.0, max(0.0, q["scores"][c] + sign * delta))
+                total += 1
+                stable += ranking(mutant, weights)[0][1]["id"] == base_top
+    return stable, total
+
+
+def rank_ranges(data: dict, delta: float = 0.1) -> dict[str, tuple[int, int, int]]:
+    """每个路径在「单分数 ±delta」扰动下见过的 (最好名次, 基准名次, 最差名次)。"""
+    weights = {k: v["weight"] for k, v in data["criteria"].items()}
+    base = {p["id"]: i for i, (_, p) in enumerate(ranking(data, weights), 1)}
+    seen = {pid: [r, r] for pid, r in base.items()}
+    for p in data["paths"]:
+        for c in weights:
+            for sign in (-1, 1):
+                mutant = json.loads(json.dumps(data))
+                for q in mutant["paths"]:
+                    if q["id"] == p["id"]:
+                        q["scores"][c] = min(1.0, max(0.0, q["scores"][c] + sign * delta))
+                for i, (_, q) in enumerate(ranking(mutant, weights), 1):
+                    seen[q["id"]][0] = min(seen[q["id"]][0], i)
+                    seen[q["id"]][1] = max(seen[q["id"]][1], i)
+    return {pid: (lo, base[pid], hi) for pid, (lo, hi) in seen.items()}
+
+
+def min_flip_delta(data: dict) -> tuple[float, str]:
+    """单个分数改动的最小幅度（解析）使 top-1 易主；返回 (delta, 说明)。"""
+    weights = {k: v["weight"] for k, v in data["criteria"].items()}
+    total = sum(weights.values())
+    ranked = ranking(data, weights)
+    top_score, top = ranked[0]
+    second_score = ranked[1][0]
+    best: tuple[float, str] = (float("inf"), "")
+    for s, p in ranked[1:]:  # 抬高追赶者
+        for c, w in weights.items():
+            if w <= 0:
+                continue
+            need = (top_score - s) * total / w
+            if p["scores"][c] + need <= 1.0 + 1e-12 and need < best[0]:
+                best = (need, f"raise {p['id']}.{c}")
+    for c, w in weights.items():  # 压低第一名
+        if w <= 0:
+            continue
+        need = (top_score - second_score) * total / w
+        if top["scores"][c] - need >= -1e-12 and need < best[0]:
+            best = (need, f"lower {top['id']}.{c}")
+    return best
+
+
 def report(data: dict, equal: bool = False) -> int:
     weights = ({k: 1.0 for k in data["criteria"]} if equal
                else {k: v["weight"] for k, v in data["criteria"].items()})
@@ -76,6 +139,13 @@ def report(data: dict, equal: bool = False) -> int:
         print(f"{i:>4d} {p['name']:40s} {s:6.3f}  {cols}")
     stable, total = sensitivity(data)
     print(f"sensitivity (±0.05 per weight): top-1 stable in {stable}/{total} perturbations")
+    ss, st = score_sensitivity(data)
+    print(f"score sensitivity (±0.1 per score): top-1 stable in {ss}/{st} perturbations")
+    ranges = rank_ranges(data)
+    print("rank ranges (single-score ±0.1): "
+          + " ".join(f"{pid}:{lo}-{hi}" for pid, (lo, _, hi) in ranges.items()))
+    d, why = min_flip_delta(data)
+    print(f"distance to top-1 flip: delta={d:.3f} ({why})")
     return 0
 
 
@@ -118,6 +188,28 @@ def selftest() -> int:
         check("missing criterion rejected", False)
     except ValueError:
         check("missing criterion rejected", True)
+    dup = json.loads(json.dumps(data))
+    dup["paths"][1]["id"] = dup["paths"][0]["id"]
+    try:
+        validate(dup)
+        check("duplicate path id rejected", False)
+    except ValueError:
+        check("duplicate path id rejected", True)
+    check("rank ranges contain the baseline rank",
+          all(lo <= base <= hi for lo, base, hi in rank_ranges(data).values()))
+    base_top = ranking(data, weights)[0][1]["id"]
+    flip, why = min_flip_delta(data)
+    check("top-1 flip distance is finite and positive", 0 < flip < 1)
+    mutant = json.loads(json.dumps(data))
+    pid, crit = why.split()[1].split(".")
+    sign = 1 if why.startswith("raise") else -1
+    for p in mutant["paths"]:
+        if p["id"] == pid:
+            p["scores"][crit] = min(1.0, max(0.0, p["scores"][crit] + sign * (flip + 1e-6)))
+    check("applying the flip distance really flips top-1",
+          ranking(mutant, weights)[0][1]["id"] != base_top)
+    ss, st = score_sensitivity(data, delta=0.5)
+    check("score sensitivity can fail (counter-proof)", ss < st)
     failed = checks.count(False)
     print(f"selftest OK ({len(checks) - failed}/{len(checks)})")
     return 1 if failed else 0
