@@ -15,7 +15,16 @@ python3 tools/score_paths.py --report --equal-weights
 python3 tools/score_paths.py --intervals        # 区间盒上的名次（联合扰动）
 python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差异
 python3 tools/score_paths.py --raters a.json b.json   # 多评分者汇总
+python3 tools/roadmap.py validate                     # 校验 10,000 步路线图
+python3 tools/roadmap.py next --n 20                  # 依赖已完成的下一步
 ```
+
+## 路线图（10,000 步）
+
+[roadmap/](roadmap/) 是从五条路径 × 五个判据展开的探索路线图：10,000 个原子步骤，每个步骤带
+验收判据、证据产物路径、依赖与工时，由 `python3 tools/roadmap.py build` 确定性生成（两次运行的
+sha256 相同）。执行进度记入 `roadmap/ledger.jsonl`，`next` 只返回依赖已完成的步骤。
+设计见 [路线图设计](docs/roadmap-design.md)，人读索引见 [ROADMAP.md](roadmap/ROADMAP.md)。
 
 ## 排名（默认权重，2026-12-07）
 
@@ -84,6 +93,7 @@ python3 tools/score_paths.py --raters a.json b.json   # 多评分者汇总
 
 - [框架与判据](docs/day1-slice.md)
 - [评分 rubric](docs/rubric.md)
+- [路线图设计](docs/roadmap-design.md)
 - [01 纯 scaling](docs/01-scaling.md)
 - [02 扩散 / 世界模型](docs/02-world-models.md)
 - [03 符号 / 规划](docs/03-symbolic.md)
