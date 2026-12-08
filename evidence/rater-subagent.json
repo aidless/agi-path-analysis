@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-08",
+  "criteria": {
+    "generalization": {"weight": 0.25, "question": "能否在开放任务上泛化，而不是只在训练分布内"},
+    "long_horizon_state": {"weight": 0.25, "question": "能否在长时程里保持目标与状态、可查询可纠错"},
+    "continual_learning": {"weight": 0.20, "question": "能否从部署后的经验中变强，且不灾难性遗忘"},
+    "cost_efficiency": {"weight": 0.15, "question": "单位能力的算力/数据成本是否可持续"},
+    "verifiability": {"weight": 0.15, "question": "结果能否被独立验证，错误能否被定位"}
+  },
+  "paths": [
+    {
+      "id": "scaling",
+      "name": "纯 scaling（更大 LLM）",
+      "scores": {"generalization": 0.8, "long_horizon_state": 0.5, "continual_learning": 0.3, "cost_efficiency": 0.4, "verifiability": 0.3}
+    },
+    {
+      "id": "world_models",
+      "name": "纯扩散 / 视频世界模型",
+      "scores": {"generalization": 0.5, "long_horizon_state": 0.3, "continual_learning": 0.2, "cost_efficiency": 0.3, "verifiability": 0.3}
+    },
+    {
+      "id": "symbolic",
+      "name": "纯符号 / 经典规划",
+      "scores": {"generalization": 0.3, "long_horizon_state": 0.9, "continual_learning": 0.5, "cost_efficiency": 0.8, "verifiability": 0.9}
+    },
+    {
+      "id": "embodied",
+      "name": "具身 + RL",
+      "scores": {"generalization": 0.4, "long_horizon_state": 0.7, "continual_learning": 0.7, "cost_efficiency": 0.3, "verifiability": 0.7}
+    },
+    {
+      "id": "loop",
+      "name": "LLM + 状态 + 环境 + 验证闭环",
+      "scores": {"generalization": 0.7, "long_horizon_state": 0.7, "continual_learning": 0.6, "cost_efficiency": 0.5, "verifiability": 0.7}
+    }
+  ]
+}

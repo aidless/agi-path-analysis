@@ -14,6 +14,7 @@ python3 tools/score_paths.py --report --deep    # + 并列/两两多数决/删�
 python3 tools/score_paths.py --report --equal-weights
 python3 tools/score_paths.py --intervals        # 区间盒上的名次（联合扰动）
 python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差异
+python3 tools/score_paths.py --raters a.json b.json   # 多评分者汇总
 ```
 
 ## 排名（默认权重，2026-12-07）
@@ -23,7 +24,7 @@ python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差
 | 1 | LLM + 状态 + 环境 + 验证闭环 | 0.750 |
 | 2 | 纯符号 / 经典规划 | 0.635 |
 | 3 | 具身 + RL | 0.635 |
-| 4 | 纯 scaling（更大 LLM） | 0.425 |
+| 4 | 纯 scaling（更大 LLM） | 0.515 |
 | 5 | 纯扩散 / 视频世界模型 | 0.295 |
 
 等权下排名不变（loop 0.740 第 1）。稳健性三测：
@@ -50,10 +51,24 @@ python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差
 在区间盒上做**联合**扰动（多格同时动，不是一次只动一格）：
 
 - loop、symbolic、embodied 都可能排到第 1；**没有任何路径被保证第 1**
-- loop 的最差名次是第 3；scaling / world_models 最好也只能到第 4
+- loop 的最差名次是第 3，symbolic/embodied 最差可到第 4，scaling 可到第 2，world_models 只在第 5
 - 单格 ±0.1 时 top-1 稳定 50/50，但多格同时 ±0.1 就不保证——**局部稳健 ≠ 联合稳健**
 
-多人评分：把 `path_scores.json` 复制成 `rater-<name>.json` 各自填写，用 `--compare` 看逐格差异（协议见 rubric）。
+### 独立评分者（`--raters`）
+
+一个独立子代理按 rubric 盲评（不看已有分数），产出 [rater-subagent.json](evidence/rater-subagent.json)：
+
+- 25 格里 1 格以上的分歧只有两格，都是 `scaling`：`long_horizon_state`（0.30 vs 0.50）与
+  `continual_learning`（0.10 vs 0.30），Δ 都等于 0.20（这是校正前的读数）。
+- **两位评分者独立地指出同两格与 rubric 不一致**，所以我没有取平均，而是回原文对齐锚点：
+  按锚点「只有上下文窗口」= 0.5、「部署后完全冻结」= 0.3，把两格改成 0.5 / 0.3。
+  scaling 因此从 0.425 升到 0.515，名次不变。
+- 校正后逐格最大分歧降到 0.10。
+- **聚合后的第一名仍不一致**：我的是 loop（0.750），独立评分者是 symbolic（0.655 vs loop 0.650，
+  差 0.005）。平均值下 loop 第 1。这说明第 1/2 名之争在评分者之间也不稳定，而不只是在聚合规则之间。
+
+多人评分：把 `path_scores.json` 复制成 `rater-<name>.json` 各自填写，用 `--compare` 看逐格差异、
+`--raters a.json b.json` 看汇总（协议见 [rubric](docs/rubric.md)）。
 
 ## 方法
 
@@ -68,6 +83,7 @@ python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差
 ## 文档
 
 - [框架与判据](docs/day1-slice.md)
+- [评分 rubric](docs/rubric.md)
 - [01 纯 scaling](docs/01-scaling.md)
 - [02 扩散 / 世界模型](docs/02-world-models.md)
 - [03 符号 / 规划](docs/03-symbolic.md)
