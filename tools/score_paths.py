@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 DEFAULT = Path(__file__).resolve().parent.parent / "evidence" / "path_scores.json"
+INTERVALS = Path(__file__).resolve().parent.parent / "evidence" / "score_intervals.json"
 
 
 def validate(data: dict) -> dict:
@@ -181,6 +182,70 @@ def leave_one_out(data: dict) -> dict[str, tuple[str, float]]:
     return out
 
 
+def load_intervals(path: Path, data: dict) -> dict:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out = {}
+    for p in data["paths"]:
+        pid = p["id"]
+        if pid not in raw:
+            raise ValueError(f"intervals missing path {pid}")
+        out[pid] = {}
+        for c in data["criteria"]:
+            if c not in raw[pid]:
+                raise ValueError(f"intervals missing {pid}.{c}")
+            lo, hi = raw[pid][c]
+            if not 0.0 <= lo <= hi <= 1.0:
+                raise ValueError(f"bad interval {pid}.{c}={lo, hi}")
+            if not lo <= p["scores"][c] <= hi:
+                raise ValueError(f"score {pid}.{c}={p['scores'][c]} outside {lo, hi}")
+            out[pid][c] = (lo, hi)
+    return out
+
+
+def interval_ranks(data: dict, intervals: dict) -> dict:
+    """区间盒上的名次：{id: (最差名次, 最好名次, 能否第一, 是否保证第一)}。
+
+    并列按「不把对方挤下去」的乐观口径计数。
+    """
+    weights = {k: v["weight"] for k, v in data["criteria"].items()}
+    lo = {pid: sum(intervals[pid][c][0] * w for c, w in weights.items()) for pid in intervals}
+    hi = {pid: sum(intervals[pid][c][1] * w for c, w in weights.items()) for pid in intervals}
+    out = {}
+    for pid in lo:
+        others = [q for q in lo if q != pid]
+        best = 1 + sum(1 for q in others if lo[q] > hi[pid])
+        worst = 1 + sum(1 for q in others if hi[q] > lo[pid])
+        can_first = hi[pid] >= max((lo[q] for q in others), default=-1)
+        guaranteed = lo[pid] >= max((hi[q] for q in others), default=-1)
+        out[pid] = (worst, best, can_first, guaranteed)
+    return out
+
+
+def diff_scores(data: dict, other: dict) -> list[tuple[float, str, str, float, float]]:
+    """逐格比较两份评分文件，返回 (|Δ|, path, criterion, a, b)，按 |Δ| 降序。"""
+    other_scores = {p["id"]: p["scores"] for p in other["paths"]}
+    diffs = []
+    for p in data["paths"]:
+        if p["id"] not in other_scores:
+            raise ValueError(f"other file missing path {p['id']}")
+        for c in data["criteria"]:
+            a, b = p["scores"][c], other_scores[p["id"]][c]
+            if abs(a - b) > 1e-9:
+                diffs.append((abs(a - b), p["id"], c, a, b))
+    return sorted(diffs, reverse=True)
+
+
+def compare(data: dict, other: dict) -> int:
+    diffs = diff_scores(data, other)
+    if not diffs:
+        print("compare: identical")
+        return 0
+    print(f"compare: {len(diffs)} differing cells, max |delta| = {diffs[0][0]:.2f}")
+    for d, pid, c, a, b in diffs[:8]:
+        print(f"  {pid}.{c}: {a:.2f} → {b:.2f} (|Δ|={d:.2f})")
+    return 0
+
+
 def report(data: dict, equal: bool = False, deep: bool = False) -> int:
     weights = ({k: 1.0 for k in data["criteria"]} if equal
                else {k: v["weight"] for k, v in data["criteria"].items()})
@@ -292,6 +357,18 @@ def selftest() -> int:
                {"id": "B", "name": "B", "scores": {"a": 0.5, "b": 1.0, "c": 0.0}},
                {"id": "C", "name": "C", "scores": {"a": 0.0, "b": 0.5, "c": 1.0}}]}
     check("condorcet cycle yields no winner", condorcet(cyc) == [])
+    iv = load_intervals(INTERVALS, data)
+    ranks = interval_ranks(data, iv)
+    check("joint intervals do not guarantee top-1 (counter-proof)",
+          not any(g for _, _, _, g in ranks.values()))
+    check("joint intervals let several paths be first",
+          sum(1 for _, _, can, _ in ranks.values() if can) >= 2)
+    check("compare: identical files have no diffs", diff_scores(data, data) == [])
+    mutant2 = json.loads(json.dumps(data))
+    mutant2["paths"][0]["scores"]["generalization"] = min(
+        1.0, mutant2["paths"][0]["scores"]["generalization"] + 0.1)
+    dd = diff_scores(data, mutant2)
+    check("compare: one edited cell shows up", len(dd) == 1 and abs(dd[0][0] - 0.1) < 1e-9)
     check("leader is not invariant to dropping a criterion",
           any(top != base_top for top, _ in leave_one_out(data).values()))
     failed = checks.count(False)
@@ -305,12 +382,22 @@ def main() -> int:
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--equal-weights", action="store_true")
     ap.add_argument("--deep", action="store_true")
+    ap.add_argument("--intervals", type=Path, nargs="?", const=INTERVALS, default=None)
+    ap.add_argument("--compare", type=Path, default=None)
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
         return selftest()
     try:
         data = load(args.evidence)
+        if args.compare:
+            return compare(data, load(args.compare))
+        if args.intervals:
+            ranks = interval_ranks(data, load_intervals(args.intervals, data))
+            for pid, (worst, best, can, guaranteed) in ranks.items():
+                print(f"intervals {pid}: rank {worst}-{best} "
+                      f"can_first={can} guaranteed={guaranteed}")
+            return 0
     except (OSError, ValueError) as exc:
         print(f"READ_FAIL {exc}", file=sys.stderr)
         return 2

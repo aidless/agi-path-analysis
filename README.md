@@ -12,6 +12,8 @@ bash check.sh                                  # selftest 全绿
 python3 tools/score_paths.py --report           # 排名 + 敏感性
 python3 tools/score_paths.py --report --deep    # + 并列/两两多数决/删判据
 python3 tools/score_paths.py --report --equal-weights
+python3 tools/score_paths.py --intervals        # 区间盒上的名次（联合扰动）
+python3 tools/score_paths.py --compare rater-b.json   # 两份评分的逐格差异
 ```
 
 ## 排名（默认权重，2026-12-07）
@@ -41,6 +43,17 @@ python3 tools/score_paths.py --report --equal-weights
   删其余四个判据 loop 仍第一（gap 0.069–0.153）。也就是说 loop 的第一名有相当一部分押在
   「开放任务泛化」这个判据上。
 - **精确并列**：symbolic = embodied = 0.635，第 2/3 名由输入顺序决定，不是真差异。
+
+### 区间与评分者（`--intervals`）
+
+每个分数带 ±0.1 的区间（[score_intervals.json](evidence/score_intervals.json)，锚点见 [docs/rubric.md](docs/rubric.md)）。
+在区间盒上做**联合**扰动（多格同时动，不是一次只动一格）：
+
+- loop、symbolic、embodied 都可能排到第 1；**没有任何路径被保证第 1**
+- loop 的最差名次是第 3；scaling / world_models 最好也只能到第 4
+- 单格 ±0.1 时 top-1 稳定 50/50，但多格同时 ±0.1 就不保证——**局部稳健 ≠ 联合稳健**
+
+多人评分：把 `path_scores.json` 复制成 `rater-<name>.json` 各自填写，用 `--compare` 看逐格差异（协议见 rubric）。
 
 ## 方法
 

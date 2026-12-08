@@ -1,0 +1,112 @@
+{
+  "scaling": {
+    "generalization": [
+      0.8,
+      1.0
+    ],
+    "long_horizon_state": [
+      0.2,
+      0.4
+    ],
+    "continual_learning": [
+      0.0,
+      0.2
+    ],
+    "cost_efficiency": [
+      0.3,
+      0.5
+    ],
+    "verifiability": [
+      0.2,
+      0.4
+    ]
+  },
+  "world_models": {
+    "generalization": [
+      0.4,
+      0.6
+    ],
+    "long_horizon_state": [
+      0.2,
+      0.4
+    ],
+    "continual_learning": [
+      0.0,
+      0.2
+    ],
+    "cost_efficiency": [
+      0.1,
+      0.3
+    ],
+    "verifiability": [
+      0.2,
+      0.4
+    ]
+  },
+  "symbolic": {
+    "generalization": [
+      0.2,
+      0.4
+    ],
+    "long_horizon_state": [
+      0.8,
+      1.0
+    ],
+    "continual_learning": [
+      0.3,
+      0.5
+    ],
+    "cost_efficiency": [
+      0.7,
+      0.9
+    ],
+    "verifiability": [
+      0.8,
+      1.0
+    ]
+  },
+  "embodied": {
+    "generalization": [
+      0.4,
+      0.6
+    ],
+    "long_horizon_state": [
+      0.7,
+      0.9
+    ],
+    "continual_learning": [
+      0.7,
+      0.9
+    ],
+    "cost_efficiency": [
+      0.2,
+      0.4
+    ],
+    "verifiability": [
+      0.6,
+      0.8
+    ]
+  },
+  "loop": {
+    "generalization": [
+      0.7,
+      0.9
+    ],
+    "long_horizon_state": [
+      0.7,
+      0.9
+    ],
+    "continual_learning": [
+      0.6,
+      0.8
+    ],
+    "cost_efficiency": [
+      0.5,
+      0.7
+    ],
+    "verifiability": [
+      0.7,
+      0.9
+    ]
+  }
+}
